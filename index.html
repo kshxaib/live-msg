@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Links & Details</title>
+    <title>Links, Details & Live Msg</title>
     <style>
         * {
             box-sizing: border-box;
@@ -18,7 +18,7 @@
             display: flex;
             align-items: flex-start;
             justify-content: center;
-            padding: 24px 16px;
+            padding: 24px 16px 40px;
         }
         .container {
             width: 100%;
@@ -27,6 +27,12 @@
             flex-direction: column;
             gap: 24px;
         }
+        .section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
         .section-title {
             font-size: 0.78rem;
             font-weight: 700;
@@ -34,6 +40,9 @@
             letter-spacing: 0.8px;
             color: #71717a;
             margin-bottom: 10px;
+        }
+        .section-header .section-title {
+            margin-bottom: 0;
         }
         .list {
             display: flex;
@@ -98,6 +107,93 @@
             background: #27272f;
             color: #ffffff;
         }
+
+        /* Live Messages Section */
+        .live-box {
+            background: #131317;
+            border: 1px solid #26262e;
+            border-radius: 12px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .clear-btn {
+            background: #1f1f26;
+            color: #f87171;
+            border: 1px solid #352429;
+            border-radius: 7px;
+            padding: 5px 11px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .clear-btn:hover {
+            background: #2c1d22;
+        }
+        .messages-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: 320px;
+            overflow-y: auto;
+        }
+        .msg-empty {
+            color: #71717a;
+            font-size: 0.84rem;
+            text-align: center;
+            padding: 16px 0;
+        }
+        .msg-item {
+            background: #0a0a0c;
+            border: 1px solid #23232b;
+            border-radius: 9px;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .msg-text {
+            font-size: 0.9rem;
+            color: #ffffff;
+            white-space: pre-wrap;
+            word-break: break-word;
+            flex: 1;
+        }
+        .msg-form {
+            display: flex;
+            gap: 8px;
+        }
+        .msg-input {
+            flex: 1;
+            min-width: 0;
+            background: #0a0a0c;
+            border: 1px solid #2b2b34;
+            border-radius: 8px;
+            padding: 10px 12px;
+            color: #ffffff;
+            font-size: 0.9rem;
+            outline: none;
+            font-family: inherit;
+        }
+        .msg-input:focus {
+            border-color: #52525b;
+        }
+        .send-btn {
+            background: #ffffff;
+            color: #09090b;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 16px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .send-btn:hover {
+            opacity: 0.88;
+        }
     </style>
 </head>
 <body>
@@ -106,9 +202,26 @@
             <div class="section-title">Links</div>
             <div class="list" id="links-list"></div>
         </div>
+
         <div>
             <div class="section-title">Details</div>
             <div class="list" id="details-list"></div>
+        </div>
+
+        <div>
+            <div class="section-header">
+                <div class="section-title">Live Messages</div>
+                <button type="button" class="clear-btn" id="clear-msgs-btn">Clear</button>
+            </div>
+            <div class="live-box">
+                <div class="messages-list" id="messages-list">
+                    <div class="msg-empty">No messages yet.</div>
+                </div>
+                <form class="msg-form" id="chat-form">
+                    <input type="text" class="msg-input" id="msg-input" placeholder="Message or tap Paste & Send..." autocomplete="off" />
+                    <button type="submit" class="send-btn" id="send-btn">Paste & Send</button>
+                </form>
+            </div>
         </div>
     </div>
 
@@ -132,29 +245,34 @@
             { label: "Password", value: "KhanShoaib@231423" }
         ];
 
-        function makeCopyBtn(text) {
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "copy-btn";
-            btn.textContent = "Copy";
-            btn.addEventListener("click", async () => {
-                try {
-                    await navigator.clipboard.writeText(text);
-                } catch (e) {
+        function copyToClipboard(text, btn) {
+            (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+                .catch(() => {
                     const ta = document.createElement("textarea");
                     ta.value = text;
                     document.body.appendChild(ta);
                     ta.select();
                     document.execCommand("copy");
                     ta.remove();
-                }
-                btn.textContent = "Copied!";
-                btn.classList.add("copied");
-                setTimeout(() => {
-                    btn.textContent = "Copy";
-                    btn.classList.remove("copied");
-                }, 1200);
-            });
+                })
+                .finally(() => {
+                    if (!btn) return;
+                    const old = btn.textContent;
+                    btn.textContent = "Copied!";
+                    btn.classList.add("copied");
+                    setTimeout(() => {
+                        btn.textContent = old;
+                        btn.classList.remove("copied");
+                    }, 1200);
+                });
+        }
+
+        function makeCopyBtn(text) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "copy-btn";
+            btn.textContent = "Copy";
+            btn.addEventListener("click", () => copyToClipboard(text, btn));
             return btn;
         }
 
@@ -213,6 +331,104 @@
             card.appendChild(makeCopyBtn(item.value));
             detailsList.appendChild(card);
         });
+
+        // ==========================================
+        // LIVE MESSAGES (WEBSOCKET)
+        // ==========================================
+        const messagesList = document.getElementById("messages-list");
+        const chatForm = document.getElementById("chat-form");
+        const msgInput = document.getElementById("msg-input");
+        const sendBtn = document.getElementById("send-btn");
+        const clearBtn = document.getElementById("clear-msgs-btn");
+
+        let ws = null;
+
+        function renderMessages(msgs) {
+            messagesList.innerHTML = "";
+            if (!msgs || msgs.length === 0) {
+                messagesList.innerHTML = '<div class="msg-empty">No messages yet.</div>';
+                return;
+            }
+            msgs.forEach((m) => appendMessage(m));
+        }
+
+        function appendMessage(payload) {
+            const empty = messagesList.querySelector(".msg-empty");
+            if (empty) empty.remove();
+
+            const text = typeof payload === "string" ? payload : (payload?.text || "");
+            if (!text) return;
+
+            const row = document.createElement("div");
+            row.className = "msg-item";
+
+            const span = document.createElement("div");
+            span.className = "msg-text";
+            span.textContent = text;
+
+            row.appendChild(span);
+            row.appendChild(makeCopyBtn(text));
+            messagesList.appendChild(row);
+            messagesList.scrollTop = messagesList.scrollHeight;
+        }
+
+        function connectWS() {
+            const proto = location.protocol === "https:" ? "wss:" : "ws:";
+            ws = new WebSocket(`${proto}//${location.host}`);
+
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type === "INIT_HISTORY") {
+                        renderMessages(data.messages);
+                    } else if (data.type === "NEW_MESSAGE") {
+                        appendMessage(data.payload);
+                    } else if (data.type === "CLEAR") {
+                        renderMessages([]);
+                    }
+                } catch (e) {}
+            };
+
+            ws.onclose = () => {
+                setTimeout(connectWS, 2000);
+            };
+        }
+
+        function sendMessage(text) {
+            const clean = (text || "").trim();
+            if (!clean || !ws || ws.readyState !== 1) return;
+            ws.send(JSON.stringify({
+                type: "NEW_MESSAGE",
+                payload: { text: clean, time: Date.now() }
+            }));
+        }
+
+        msgInput.addEventListener("input", () => {
+            sendBtn.textContent = msgInput.value.trim() ? "Send" : "Paste & Send";
+        });
+
+        chatForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            let text = msgInput.value.trim();
+            if (!text) {
+                try {
+                    text = (await navigator.clipboard.readText()).trim();
+                } catch (err) {}
+            }
+            if (text) {
+                sendMessage(text);
+                msgInput.value = "";
+                sendBtn.textContent = "Paste & Send";
+            }
+        });
+
+        clearBtn.addEventListener("click", () => {
+            if (ws && ws.readyState === 1) {
+                ws.send(JSON.stringify({ type: "CLEAR" }));
+            }
+        });
+
+        connectWS();
     </script>
 </body>
 </html>
