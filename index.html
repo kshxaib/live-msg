@@ -118,8 +118,7 @@
             { name: "renda", url: "https://frt20.com/register?ref=TZEJ98682" },
             { name: "kaam ai", url: "https://9kaam.com/register?ref=UPSHH4Y3FX" },
             { name: "upliora", url: "https://77uai.com/register?ref=UPAKF783EH" },
-            { name: "roztask", url: "https://www.roztasks.com/home?invite_code=176682" },
-            { name: "bivo", url: "https://web.bivo99.com/download" }
+            { name: "ADPE", url: "2DZCWU", isCode: true }
         ];
 
         const DETAILS = [
@@ -171,15 +170,22 @@
             title.className = "name";
             title.textContent = item.name;
 
-            const link = document.createElement("a");
-            link.className = "url";
-            link.href = item.url;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            link.textContent = item.url;
+            let valueEl;
+            if (item.isCode) {
+                valueEl = document.createElement("div");
+                valueEl.className = "val";
+                valueEl.textContent = item.url;
+            } else {
+                valueEl = document.createElement("a");
+                valueEl.className = "url";
+                valueEl.href = item.url;
+                valueEl.target = "_blank";
+                valueEl.rel = "noopener noreferrer";
+                valueEl.textContent = item.url;
+            }
 
             info.appendChild(title);
-            info.appendChild(link);
+            info.appendChild(valueEl);
             card.appendChild(info);
             card.appendChild(makeCopyBtn(item.url));
             linksList.appendChild(card);
