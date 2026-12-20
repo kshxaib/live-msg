@@ -194,6 +194,83 @@
         .send-btn:hover {
             opacity: 0.88;
         }
+        .send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Amazon Number Checker */
+        .count-pill {
+            background: #131317;
+            border: 1px solid #26262e;
+            color: #a1a1aa;
+            font-size: 0.74rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 7px;
+            white-space: nowrap;
+        }
+        .amazon-input-wrap {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            background: #0a0a0c;
+            border: 1px solid #2b2b34;
+            border-radius: 8px;
+            padding: 0 10px;
+        }
+        .amazon-input-wrap:focus-within {
+            border-color: #52525b;
+        }
+        .amazon-prefix {
+            color: #71717a;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-right: 6px;
+            user-select: none;
+        }
+        .amazon-input-wrap .msg-input {
+            border: none;
+            padding: 10px 4px;
+            background: transparent;
+        }
+        .status-banner {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            border-radius: 9px;
+            padding: 10px 12px;
+            font-size: 0.84rem;
+            line-height: 1.4;
+        }
+        .status-banner.show {
+            display: flex;
+        }
+        .status-banner.fresh {
+            background: #0d1f16;
+            border: 1px solid #1d4d35;
+            color: #6ee7b7;
+        }
+        .status-banner.duplicate {
+            background: #231114;
+            border: 1px solid #592229;
+            color: #fca5a5;
+        }
+        .status-banner.error {
+            background: #1c1910;
+            border: 1px solid #4d3e19;
+            color: #fcd34d;
+        }
+        .status-title {
+            font-weight: 700;
+            display: block;
+        }
+        .status-desc {
+            font-size: 0.78rem;
+            opacity: 0.9;
+        }
     </style>
 </head>
 <body>
@@ -206,6 +283,28 @@
         <div>
             <div class="section-title">Details</div>
             <div class="list" id="details-list"></div>
+        </div>
+
+        <div>
+            <div class="section-header">
+                <div class="section-title">Amazon Number Checker</div>
+                <span class="count-pill" id="amazon-count">Used: --</span>
+            </div>
+            <div class="live-box">
+                <form class="msg-form" id="amazon-form">
+                    <div class="amazon-input-wrap">
+                        <span class="amazon-prefix">+91</span>
+                        <input type="tel" class="msg-input" id="amazon-input" placeholder="Amazon number..." maxlength="16" autocomplete="off" />
+                    </div>
+                    <button type="submit" class="send-btn" id="amazon-check-btn">Check</button>
+                </form>
+                <div class="status-banner" id="amazon-status">
+                    <div class="info">
+                        <span class="status-title" id="amazon-status-title"></span>
+                        <span class="status-desc" id="amazon-status-desc"></span>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div>
@@ -333,6 +432,112 @@
         });
 
         // ==========================================
+        // AMAZON NUMBER DUPLICATE CHECKER
+        // ==========================================
+        const amazonForm = document.getElementById("amazon-form");
+        const amazonInput = document.getElementById("amazon-input");
+        const amazonCheckBtn = document.getElementById("amazon-check-btn");
+        const amazonCountEl = document.getElementById("amazon-count");
+        const amazonStatusEl = document.getElementById("amazon-status");
+        const amazonStatusTitle = document.getElementById("amazon-status-title");
+        const amazonStatusDesc = document.getElementById("amazon-status-desc");
+
+        function setAmazonCount(count) {
+            if (amazonCountEl && typeof count === "number") {
+                amazonCountEl.textContent = `Used: ${count}`;
+            }
+        }
+
+        function showAmazonStatus(type, title, desc) {
+            amazonStatusEl.className = `status-banner show ${type}`;
+            amazonStatusTitle.textContent = title;
+            amazonStatusDesc.textContent = desc;
+        }
+
+        async function fetchAmazonCount() {
+            try {
+                const res = await fetch("/api/amazon/count");
+                if (res.ok) {
+                    const data = await res.json();
+                    setAmazonCount(data.count);
+                }
+            } catch (e) {}
+        }
+
+        async function checkAmazonNumber(rawVal) {
+            const digits = String(rawVal || "").replace(/\D/g, "");
+            const norm = digits.length >= 10 ? digits.slice(-10) : digits;
+
+            if (norm.length !== 10) {
+                showAmazonStatus("error", "Invalid Number", "Enter a valid 10-digit mobile number.");
+                amazonInput.focus();
+                return;
+            }
+
+            amazonCheckBtn.disabled = true;
+            amazonCheckBtn.textContent = "...";
+
+            try {
+                const res = await fetch("/api/amazon/check", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ number: norm })
+                });
+                const data = await res.json();
+
+                if (!res.ok) {
+                    showAmazonStatus("error", "Error", data.error || "Could not check number.");
+                    return;
+                }
+
+                setAmazonCount(data.count);
+
+                if (data.duplicate) {
+                    const seen = data.record?.firstSeen || "earlier";
+                    showAmazonStatus(
+                        "duplicate",
+                        `+91 ${norm} DUPLICATE!`,
+                        `Already used on Amazon (${seen}). Do not reuse.`
+                    );
+                } else {
+                    showAmazonStatus(
+                        "fresh",
+                        `+91 ${norm} FRESH!`,
+                        "Saved to DB and sent to Live Messages."
+                    );
+                    sendMessage(norm);
+                    amazonInput.value = "";
+                }
+            } catch (err) {
+                showAmazonStatus("error", "Server Error", err.message);
+            } finally {
+                amazonCheckBtn.disabled = false;
+                amazonCheckBtn.textContent = "Check";
+                amazonInput.select();
+            }
+        }
+
+        amazonForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            let val = amazonInput.value.trim();
+            if (!val) {
+                try {
+                    val = (await navigator.clipboard.readText()).trim();
+                    if (val) amazonInput.value = val;
+                } catch (err) {}
+            }
+            if (val) checkAmazonNumber(val);
+        });
+
+        amazonInput.addEventListener("paste", () => {
+            setTimeout(() => {
+                if (amazonInput.value.trim()) checkAmazonNumber(amazonInput.value);
+            }, 50);
+        });
+
+        fetchAmazonCount();
+
+        // ==========================================
         // LIVE MESSAGES (WEBSOCKET)
         // ==========================================
         const messagesList = document.getElementById("messages-list");
@@ -381,10 +586,15 @@
                     const data = JSON.parse(event.data);
                     if (data.type === "INIT_HISTORY") {
                         renderMessages(data.messages);
+                        if (typeof data.amazonCount === "number") {
+                            setAmazonCount(data.amazonCount);
+                        }
                     } else if (data.type === "NEW_MESSAGE") {
                         appendMessage(data.payload);
                     } else if (data.type === "CLEAR") {
                         renderMessages([]);
+                    } else if (data.type === "AMAZON_COUNT") {
+                        setAmazonCount(data.count);
                     }
                 } catch (e) {}
             };

@@ -7,7 +7,79 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 const isProduction = !!process.env.RENDER || !!process.env.PORT;
+const AMAZON_DB_PATH = path.join(__dirname, 'amazon_numbers.json');
 let messages = [];
+
+// Load / Save persistent JSON DB for Amazon numbers
+function loadAmazonDb() {
+    try {
+        if (fs.existsSync(AMAZON_DB_PATH)) {
+            const raw = fs.readFileSync(AMAZON_DB_PATH, 'utf8');
+            return raw.trim() ? JSON.parse(raw) : {};
+        }
+    } catch (e) {
+        console.error('Failed to read amazon_numbers.json:', e.message);
+    }
+    return {};
+}
+
+function saveAmazonDb(db) {
+    try {
+        fs.writeFileSync(AMAZON_DB_PATH, JSON.stringify(db, null, 2), 'utf8');
+    } catch (e) {
+        console.error('Failed to write amazon_numbers.json:', e.message);
+    }
+}
+
+function normalizePhone(raw) {
+    const digits = String(raw || '').replace(/\D/g, '');
+    return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+function formatNow() {
+    return new Date().toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+    });
+}
+
+let amazonDb = loadAmazonDb();
+
+function broadcast(obj) {
+    const msg = JSON.stringify(obj);
+    wss.clients.forEach((client) => {
+        if (client.readyState === 1) {
+            client.send(msg);
+        }
+    });
+}
+
+function sendJson(res, status, data) {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(data));
+}
+
+function readJsonBody(req) {
+    return new Promise((resolve, reject) => {
+        let body = '';
+        req.on('data', (chunk) => {
+            body += chunk;
+            if (body.length > 1e5) req.destroy();
+        });
+        req.on('end', () => {
+            try {
+                resolve(body ? JSON.parse(body) : {});
+            } catch (e) {
+                reject(e);
+            }
+        });
+        req.on('error', reject);
+    });
+}
 
 // Helper to get local Wi-Fi / LAN IP
 function getLocalIp() {
@@ -23,7 +95,80 @@ function getLocalIp() {
 }
 
 // 1. HTTP Server
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
+    const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const pathname = urlObj.pathname;
+
+    // Amazon Number Duplicate Check API
+    if (pathname === '/api/amazon/count' && req.method === 'GET') {
+        return sendJson(res, 200, { count: Object.keys(amazonDb).length });
+    }
+
+    if (pathname === '/api/amazon/list' && req.method === 'GET') {
+        return sendJson(res, 200, {
+            count: Object.keys(amazonDb).length,
+            numbers: amazonDb
+        });
+    }
+
+    if (pathname === '/api/amazon/check' && req.method === 'GET') {
+        const norm = normalizePhone(urlObj.searchParams.get('number'));
+        if (norm.length !== 10) {
+            return sendJson(res, 400, { error: 'Enter a valid 10-digit mobile number.' });
+        }
+        const existing = amazonDb[norm] || null;
+        return sendJson(res, 200, {
+            number: norm,
+            duplicate: !!existing,
+            record: existing,
+            count: Object.keys(amazonDb).length
+        });
+    }
+
+    if (pathname === '/api/amazon/check' && req.method === 'POST') {
+        try {
+            const body = await readJsonBody(req);
+            const norm = normalizePhone(body.number);
+            if (norm.length !== 10) {
+                return sendJson(res, 400, { error: 'Enter a valid 10-digit mobile number.' });
+            }
+
+            if (amazonDb[norm]) {
+                return sendJson(res, 200, {
+                    number: norm,
+                    duplicate: true,
+                    record: amazonDb[norm],
+                    count: Object.keys(amazonDb).length
+                });
+            }
+
+            const record = {
+                raw: '+91 ' + norm,
+                number: norm,
+                platform: 'amazon',
+                status: 'used',
+                firstSeen: formatNow(),
+                createdAt: Date.now()
+            };
+
+            amazonDb[norm] = record;
+            saveAmazonDb(amazonDb);
+
+            const count = Object.keys(amazonDb).length;
+            broadcast({ type: 'AMAZON_COUNT', count });
+
+            return sendJson(res, 200, {
+                number: norm,
+                duplicate: false,
+                saved: true,
+                record,
+                count
+            });
+        } catch (e) {
+            return sendJson(res, 400, { error: 'Invalid request body.' });
+        }
+    }
+
     const filePath = path.join(__dirname, 'index.html');
     fs.readFile(filePath, (err, content) => {
         if (err) {
@@ -31,7 +176,7 @@ const server = http.createServer((req, res) => {
             res.end('Error loading index.html');
             return;
         }
-        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(content);
     });
 });
@@ -43,7 +188,8 @@ wss.on('connection', (ws) => {
     // Send message history to newcomer
     ws.send(JSON.stringify({
         type: 'INIT_HISTORY',
-        messages: messages
+        messages: messages,
+        amazonCount: Object.keys(amazonDb).length
     }));
 
     ws.on('message', (data) => {
